@@ -1,10 +1,18 @@
 # 偶译析 · 翻译解析助手（TransHelper）
 
+<a name="project-top"></a>
+
+<p align="center"><img src=".github/readme-banner.svg" width="100%" alt="Desktop / Languages — Read between the lines"></p>
+
+<p align="center"><a href="#guide-1">功能特性</a> &nbsp; · &nbsp; <a href="#guide-4">快速开始</a> &nbsp; · &nbsp; <a href="#guide-6">使用指南</a></p>
+
 > 输入任意语言的文本，获得**中文翻译 + 词汇解析 + 语法分析 + 例句**的一站式深度解读。
 >
 > 基于 Tauri 2 + Vue 3 构建的轻量级桌面应用，直连大模型 API，无账号、无历史记录、不留云端痕迹。
 
 ---
+
+<a name="guide-1"></a>
 
 ## ✨ 功能特性
 
@@ -36,6 +44,8 @@
 - **Rust** stable 工具链（Windows 下需 MSVC 工具链）
 - **Windows 10/11**（内置 WebView2；当前构建脚本面向 Windows NSIS）
 - **Linux**：支持 AppImage / deb；运行依赖 GTK 3 与 WebKitGTK 4.1，源码构建还需对应开发包（Fedora：`webkit2gtk4.1-devel`、`gtk3-devel`）
+
+<a name="guide-4"></a>
 
 ## 🚀 快速开始
 
@@ -84,6 +94,8 @@ npm run dev        # 仅启动前端（浏览器调试）
 npm run build      # vue-tsc 类型检查 + Vite 前端构建
 npm run preview    # 预览前端构建产物
 ```
+
+<a name="guide-6"></a>
 
 ## 📖 使用指南
 
@@ -268,3 +280,7 @@ Xvfb 自动测试覆盖隔离 X11 的设置页交互，不代表真实 Wayland �
 ---
 
 *版本 1.0.4 · 使用 Tauri 2 构建*
+
+---
+
+<p align="center"><a href="https://github.com/100pangci">100pangci</a> &nbsp; · &nbsp; <a href="#project-top">↑ Translater-Helper</a></p>
