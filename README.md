@@ -8,7 +8,7 @@
 
 > 输入任意语言的文本，获得**中文翻译 + 词汇解析 + 语法分析 + 例句**的一站式深度解读。
 >
-> 基于 Tauri 2 + Vue 3 构建的轻量级桌面应用，直连大模型 API，无账号、无历史记录、不留云端痕迹。
+> 基于 Tauri 2 + Vue 3 构建的轻量级桌面应用，使用自己配置的大模型 API，应用无需注册，也不在本地保存翻译历史。
 
 ---
 
@@ -16,17 +16,17 @@
 
 ## ✨ 功能特性
 
-- **翻译 + 深度解析**：内置结构化系统提示词，输出固定为「中文翻译 / 词汇解析 / 语法与结构 / 例句」四个板块
+- **翻译 + 深度解析**：内置结构化系统提示词，默认要求模型按「中文翻译 / 词汇解析 / 语法与结构 / 例句」四个板块组织回答
 - **双协议支持**
   - OpenAI 兼容协议：DeepSeek、通义千问、Kimi、智谱 GLM 等
   - Anthropic 协议：Claude 系列
 - **流式输出**：SSE 逐字渲染，实时看到生成过程
 - **自动代理**：跟随标准代理环境变量；Linux KDE 下也读取系统手动 HTTP(S) 代理设置
-- **单轮追问**：针对翻译结果继续提问，自动携带原文与最近一轮结果作为上下文
+- **连续追问**：可以接着问多次，每次携带原文、上一条回答和当前问题，较早的问答不会逐条重发
 - **Markdown 渲染**：回答以 Markdown 排版展示，并经 [DOMPurify](https://github.com/cure53/DOMPurify) 消毒防 XSS
 - **思考深度调节**：OpenAI 协议发送 `reasoning_effort`；Anthropic 协议自动开启 extended thinking
 - **连接测试**：设置页一键验证 API 配置是否可用
-- **轻量隐私友好**：每次只发送当前文本，不积累对话历史；所有数据仅存于本地
+- **会话管理**：对话保存在运行中的应用内，重新翻译会清空上一轮显示。所选 API 服务会收到请求内容
 - **快捷操作**：`Ctrl + Enter` 快捷发起翻译，支持一键「丢弃」清空会话
 
 ## 🛠 技术栈
@@ -40,9 +40,10 @@
 
 ## 📦 环境要求
 
-- **Node.js** ≥ 18（含 npm）
+- **Node.js** ≥ 20（含 npm，锁文件中的 `marked` 要求 Node.js 20 及以上）
 - **Rust** stable 工具链（Windows 下需 MSVC 工具链）
 - **Windows 10/11**（内置 WebView2；当前构建脚本面向 Windows NSIS）
+- **macOS**：发布工作流面向 Apple Silicon，提供包含 `TransHelper.app` 的 ZIP 压缩包
 - **Linux**：支持 AppImage / deb；运行依赖 GTK 3 与 WebKitGTK 4.1，源码构建还需对应开发包（Fedora：`webkit2gtk4.1-devel`、`gtk3-devel`）
 
 <a name="guide-4"></a>
@@ -50,8 +51,8 @@
 ## 🚀 快速开始
 
 ```bash
-# 1. 安装前端依赖
-npm install
+# 1. 根据锁文件安装前端依赖
+npm ci
 
 # 2. 以桌面应用模式启动开发环境（前端热更新）
 npm run tauri dev
@@ -87,6 +88,20 @@ npm run build:release:portable   # 便携版（不打包安装器）
 | 便携版 exe | `src-tauri/target/release/transhelper.exe` |
 | 安装包 | `src-tauri/target/release/bundle/nsis/*.exe` |
 
+### Linux 和 macOS
+
+在对应系统上安装依赖后，使用[发布工作流](.github/workflows/release.yml)中的打包命令：
+
+```bash
+# Linux
+npm run tauri build -- --bundles deb appimage
+
+# macOS
+npm run tauri build -- --bundles app
+```
+
+普通推送和 PR 会执行 `npm run build` 与 `cargo test --manifest-path src-tauri/Cargo.toml`。推送符合 `v1.2.3` 格式的版本标签后，工作流还会构建 Windows x64、Linux amd64 和 macOS Apple Silicon 的发行包。
+
 其他常用命令：
 
 ```bash
@@ -110,7 +125,7 @@ npm run preview    # 预览前端构建产物
 | --- | --- | --- | --- |
 | 协议 | `provider` | `openai`（兼容协议）或 `anthropic` | `openai` |
 | Base URL | `baseUrl` | API 根地址，**不含端点路径**（见下文拼接规则） | `https://api.deepseek.com` |
-| API Key | `apiKey` | 服务商密钥 | 空 |
+| API Key | `apiKey` | 必填。即便使用本地服务，客户端也会拒绝空值或全空格 | 空 |
 | 模型 | `model` | 模型名称 | `deepseek-chat` |
 | 温度 | `temperature` | 0 ~ 1，越高越随机 | `0.7` |
 | 思考深度 | `reasoningEffort` | `default` / `low` / `medium` / `high` | `default`（不发送该参数） |
@@ -159,7 +174,7 @@ npm run preview    # 预览前端构建产物
 
 - 每次流式请求都带有唯一 `requestId`，前端据此过滤事件，避免串台
 - 追问时自动组装上下文：【原始文本】+【最近一轮结果】+ 当前问题
-- 请求超时上限 600 秒；连接测试超时 60 秒
+- 翻译、追问和连接测试共用 `chat_stream`，HTTP 请求超时为 600 秒。连接测试用当前表单发送固定测试消息，无需先保存。前端的 60 秒定时器等命令返回后才启动，不能用它限制请求时长。
 
 ## 📁 目录结构
 
@@ -209,9 +224,9 @@ macOS:    ~/Library/Application Support/com.translater.helper/config.json
 
 ## 🔒 隐私与安全
 
-- **API Key 仅存本地**：不会上传到任何第三方服务器；但以明文保存，请勿将配置文件分享给他人
+- **认证信息**：API Key 明文保存在 `config.json`，请求时随 `Authorization: Bearer …` 或 `x-api-key` 发送给配置的服务端。请核对 Base URL，不要分享配置文件
 - **本机发起请求**：请求直连你填写的 API，或按系统代理设置转发；应用自身不提供中转服务器
-- **无历史记录**：应用不持久化任何翻译内容，关闭即消失
+- **会话范围**：点击「丢弃」会清空当前输入和回答。已发送的请求由服务商按其数据保留规则处理，清空界面不会撤回请求
 - **渲染消毒**：模型返回的 Markdown 经 DOMPurify 过滤后再插入 DOM
 
 ## ❓常见问题
@@ -267,12 +282,12 @@ Xvfb 自动测试覆盖隔离 X11 的设置页交互，不代表真实 Wayland �
 - [ ] 多轮连续对话（完整上下文模式）
 - [ ] 翻译历史导出（Markdown / JSON）
 - [ ] 划词取词 / 全局快捷键唤起
-- [ ] macOS / Linux 打包支持
+- [x] macOS / Linux 打包支持
 
 ## 🧑‍💻 开发提示
 
 - 推荐 IDE：[VS Code](https://code.visualstudio.com/) + [Vue - Official](https://marketplace.visualstudio.com/items?itemName=Vue.volar) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
-- 修改窗口标题/尺寸：`src-tauri/tauri.conf.json` → `app.windows`
+- 修改窗口尺寸可编辑 `src-tauri/tauri.conf.json` 中的 `app.windows`。启动后 Rust 会在 `lib.rs` 设置标题。前端版本优先读 `APP_VERSION`，回退到 `package.json`。Rust 依次读取编译期和运行期的 `TRANSLATER_HELPER_VERSION`、`version.txt`，最后回退到 `dev`。
 - 修改默认提示词：`src-tauri/src/config.rs` 中 `DEFAULT_SYSTEM_PROMPT` 与 `src/views/SettingsView.vue` 中同名常量需保持一致
 - 新增 Tauri command：在 `lib.rs` 的 `generate_handler![]` 中注册
 - Linux AppImage 界面回归：`xvfb-run -a dbus-run-session -- python3 tests/linux_appimage_smoke.py <AppImage 路径>`，使用隔离配置和测试字符，验证设置页鼠标输入、保存与返回；CI 在上传发布包前执行该检查。
